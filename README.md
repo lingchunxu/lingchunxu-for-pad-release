@@ -1,24 +1,24 @@
 # 凌春序提权 (lingchunxu)
 
-基于 CVE-2026-143466 的 vivo 平板本机提权工具，运行后加载 KernelSU 模块。
+基于 CVE-2026-143466（方案一）与 CVE-2026-97935（方案二，可选）的 vivo 平板本机提权工具，运行后加载 KernelSU 模块。
 
 > 本仓库提供**官方发布包**与**脱敏部分源码（不含秘钥与内核偏移量）**。  
-> 安装包内置签名与身份校验及启动免责声明，第三方修改后重签名的版本无法运行提权。
+> **仓库保留所有历史构建版本**：各版本安装包均保留在 [Releases](https://github.com/lingchunxu/lingchunxu-for-pad-release/releases) 列表中，可随时下载旧版。
 
-## 当前版本：**凌春序提权 v1.0.1**（包名 `com.lingchunxu`）
+## 当前最新版本：**凌春序提权 v1.1.2**（包名 `com.lingchunxu`）
 - 适用设备：**vivo DPD2429**
 - 内核必须精确匹配：`6.6.127-android15-8-g817ec2b044e8-abogki585406832-4k`（内核不符时 App 拒绝运行）
-- 版本规则：每次更新均递增版本号；当前版本已包含提权开始自动清理 `/data/local/tmp` 残留与提权引擎提速优化。
+- 双提权方案：设置页可选 方案一（CVE-2026-143466，默认）或 方案二（CVE-2026-97935 命名直方图触发器 UAF）。每次提权自动清理 `/data/local/tmp` 其它工具残留（保留 Shizuku/ADB）。
 
 ## 部分源码目录（脱敏）
-- 见 [`partial-src/`](partial-src/README-PARTIAL.md)：公开 UI 布局（四栏侧边栏、壁纸半透明玻璃风格、固定日志框自由滚动）、内核适配门禁与 6 秒免责声明弹窗等源码。
-- **明确不包含**：签名密钥库与密码、防篡改令牌密钥与盐值、内核偏移量与符号地址、提权核心 C/Rust 引擎与二进制。
+- 见 [`partial-src/`](partial-src/README-PARTIAL.md)：UI 布局、侧边栏方案选择、内核适配门禁与免责声明弹窗等界面源码（不含私有签名参数、内核偏移与提权核心）。
 
-## 启动免责声明
-每次冷启动弹出免责声明，需看满 **6 秒**倒计时后才能进入。本软件造成的一切后果均由使用者承担（包括但不限于歌姬）。
+## 下载
+- 最新版 `v1.1.2`： https://github.com/lingchunxu/lingchunxu-for-pad-release/releases/tag/v1.1.2
+- 历史构建版本列表： https://github.com/lingchunxu/lingchunxu-for-pad-release/releases
 
-## 下载与使用
-- 下载最新 Release `v1.0.1` 中的 APK：https://github.com/lingchunxu/lingchunxu-for-pad-release/releases/tag/v1.0.1
-- 前置条件：已运行 Shizuku（或 Stellar）并授权；建议安装 SukiSU Nova 管理器查看 Root。
-- 使用：先干净重启设备并静置约 1 分钟 → 打开 App 确认免责声明 → 点「一键歌姬」→ 自动进入日志页等待 `LATE_LOAD_END live=1` → 再手动打开管理器。
-- 临时 Root 重启失效；驻留进程请勿强杀，重启设备即可清理。
+## 使用步骤
+1. 运行 Shizuku 或 Stellar（如我的 [Stellar](https://github.com/lingchunxu/Stellar) 分支）并授权本应用；安装 SukiSU Nova 管理器查看 Root。
+2. **重启设备**回到干净状态，开机静置约 1 分钟。
+3. 打开 App，看满 6 秒免责声明后确认进入 → 需要方案二时先在设置页选择方案二 → 点「一键歌姬」。
+4. 自动进入日志页，出现 `LATE_LOAD_END live=1` 后手动打开管理器。临时 Root 重启失效，驻留进程勿强杀。

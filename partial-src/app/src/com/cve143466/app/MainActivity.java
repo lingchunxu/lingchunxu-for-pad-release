@@ -40,6 +40,8 @@ public final class MainActivity extends Activity {
     private static final String REMOTE_DIR = "/data/local/tmp/5pro";
     private static final String REMOTE_EXPLOIT = REMOTE_DIR + "/cve143466";
     private static final String REMOTE_KSUD = REMOTE_DIR + "/ksud";
+    private static final String REMOTE_C97935 = REMOTE_DIR + "/cve97935";
+    private static final String REMOTE_C97935_PROF = REMOTE_DIR + "/dpd2429.profile";
     private static final String REMOTE_LOG = REMOTE_DIR + "/install.log";
 
     private boolean dark;
@@ -66,6 +68,8 @@ public final class MainActivity extends Activity {
     private String infoModel = "vivo DPD2429";
     private String infoOs = "Android " + android.os.Build.VERSION.RELEASE;
     private boolean autoProfileMode = true;
+    private int exploitScheme = 1;
+    private TextView infoSchemeValue;
     private String selectedMgrPkg = "com.sukisu.nova";
     private String selectedMgrName = "SukiSU Nova";
     private boolean logAutoScrollEnabled = true;
@@ -94,6 +98,8 @@ public final class MainActivity extends Activity {
         setupWindow();
         int initPage = getIntent().getIntExtra("lcx_page", -1);
         if (initPage >= 0 && initPage <= 3) currentPage = initPage;
+        try { exploitScheme = getSharedPreferences("lcx_prefs", 0).getInt("exploit_scheme", 1); } catch (Throwable ignored) {}
+        if (exploitScheme != 2) exploitScheme = 1;
         buildUi();
         showDisclaimerDialog();
         initShizuku();
@@ -430,6 +436,7 @@ public final class MainActivity extends Activity {
         kernelFitValue = addHomeRow(hero, "内核适配",
                 fit ? "已适配当前内核" : "未适配当前内核（禁止运行）", fit ? cGreen : cRed);
         kernelFitValue.setTypeface(Typeface.DEFAULT_BOLD);
+        infoSchemeValue = addHomeRow(hero, "提权方案", exploitScheme == 2 ? "方案二（CVE-2026-97935）" : "方案一（CVE-2026-143466）", cText);
 
         hero.addView(space(10));
         LinearLayout chips = new LinearLayout(this);
@@ -679,6 +686,29 @@ public final class MainActivity extends Activity {
         col.setPadding(Math.round(dp(20)), Math.round(dp(24)), Math.round(dp(20)), Math.round(dp(24)));
         TextView setTitleV = tv("设置", 30, 0xFFFFFFFF, true); setTitleV.setShadowLayer(Math.round(dp(5)), 0, Math.round(dp(1)), 0x99000000); col.addView(setTitleV);
 
+        col.addView(sectionTitle("提权方案（可选）"), sectionTitleLp(18));
+        LinearLayout pcard = card(cCard, cOutline);
+        addChoiceRow(pcard, "方案一（默认 · CVE-2026-143466）",
+                "本机已验证的 IPV6_ADDRFORM pinet6 UAF 链路（成熟稳定）", exploitScheme == 1,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        exploitScheme = 1;
+                        try { getSharedPreferences("lcx_prefs", 0).edit().putInt("exploit_scheme", 1).apply(); } catch (Throwable ignored) {}
+                        rebuildUiKeepState();
+                    }
+                });
+        addDivider(pcard);
+        addChoiceRow(pcard, "方案二（CVE-2026-97935 直方图触发器 UAF）",
+                "命名直方图触发器 UAF + 可重复 64 位加写；需干净重启后运行（脏状态自动拒绝）", exploitScheme == 2,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        exploitScheme = 2;
+                        try { getSharedPreferences("lcx_prefs", 0).edit().putInt("exploit_scheme", 2).apply(); } catch (Throwable ignored) {}
+                        rebuildUiKeepState();
+                    }
+                });
+        col.addView(pcard);
+
         col.addView(sectionTitle("外观与日志"), sectionTitleLp(18));
         LinearLayout scard = card(cCard, cOutline);
         addChoiceRow(scard, "深色半透明玻璃", "开启后卡片/侧栏切换为深色半透明玻璃效果", dark,
@@ -704,18 +734,21 @@ public final class MainActivity extends Activity {
         col.addView(scard);
 
         col.addView(sectionTitle("项目仓库与有用链接"), sectionTitleLp(20));
-        addLinkCard(col, "lingchunxu 的 GitHub 主页",
-                "作者 GitHub 个人主页，所有公开项目与仓库的总入口。",
+        addLinkCard(col, "作者 GitHub 主页 · lingchunxu",
+                "作者 GitHub 个人主页，全部公开项目与仓库入口。",
                 "https://github.com/lingchunxu");
-        addLinkCard(col, "官方发布仓库 · lingchunxu-for-pad-release",
-                "公开发布页：最新安装包与 Release 更新说明（仅发布 APK，不含源码）。",
+        addLinkCard(col, "官方发布仓库（公开）· lingchunxu-for-pad-release",
+                "官方 APK 发布与历史版本 Release 下载、脱敏部分源码（保留历史构建版本）。",
                 "https://github.com/lingchunxu/lingchunxu-for-pad-release");
-        addLinkCard(col, "我的漏洞仓库 · lingchunxu/CVE-2026-143466",
-                "我的 CVE-2026-143466 项目仓库（IPV6_ADDRFORM stale pinet6 UAF）。",
-                "https://github.com/lingchunxu/CVE-2026-143466");
-        addLinkCard(col, "上游漏洞原始项目 · AwesomeHyper/CVE-2026-143466",
-                "CVE-2026-143466 原始漏洞 harness：理解漏洞成因与上游更新。",
+        addLinkCard(col, "我的 Stellar · lingchunxu/Stellar",
+                "我的 Stellar 仓库（Shizuku 实现分支）：为本工具提供 shell (uid 2000) 运行通道的同类授权入口实现。",
+                "https://github.com/lingchunxu/Stellar");
+        addLinkCard(col, "方案一上游参考 · CVE-2026-143466",
+                "IPV6_ADDRFORM stale pinet6 UAF 上游原始 harness（方案一漏洞参考来源）。",
                 "https://github.com/AwesomeHyper/CVE-2026-143466");
+        addLinkCard(col, "方案二上游参考 · CVE-2026-97935",
+                "命名直方图触发器 UAF（Named histogram trigger UAF）上游参考仓库（方案二适配来源）。",
+                "https://github.com/AwesomeHyper/CVE-2026-97935");
         addLinkCard(col, "Shizuku（shell 提权通道）",
                 "本工具的运行前提：提供 shell (uid 2000) 执行环境并管理授权。",
                 "https://github.com/RikkaApps/Shizuku");
@@ -743,16 +776,22 @@ public final class MainActivity extends Activity {
     private void showDisclaimerDialog() {
         disclaimerReady = false;
         disclaimerUnlockAt = 0L;
-        final android.app.Dialog d = new android.app.Dialog(this);
+        final android.app.Dialog d = new android.app.Dialog(this,
+                android.R.style.Theme_Material_Light_Dialog_NoActionBar);
         disclaimerDialog = d;
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         d.setCancelable(false);
         d.setCanceledOnTouchOutside(false);
+        Window preW = d.getWindow();
+        if (preW != null) {
+            preW.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        }
 
-        LinearLayout card = card(cCard, cOutline);
+        LinearLayout card = card(0xF2FFFFFF, 0);
         card.setPadding(Math.round(dp(24)), Math.round(dp(22)),
                 Math.round(dp(24)), Math.round(dp(22)));
 
-        TextView title = tv("免责声明", 22, cText, true);
+        TextView title = tv("免责声明", 22, 0xFF111820, true);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         card.addView(title);
         card.addView(space(14));
@@ -760,13 +799,13 @@ public final class MainActivity extends Activity {
         TextView body = tv(
                 "本工具仅供自有设备的安全研究与学习交流使用，严禁用于商业售卖、倒卖或二次修改后分发。\n\n"
                 + "提权属于底层内核操作，可能导致数据丢失、系统异常或设备重启。请在使用前备份重要数据，并在内核版本完全匹配、环境干净的前提下操作。",
-                14, cText, false);
+                14, 0xFF1A2430, false);
         body.setLineSpacing(Math.round(dp(4)), 1.15f);
         card.addView(body);
         card.addView(space(14));
 
         TextView keyLine = tv("本软件造成的一切后果均由使用者承担（包括但不限于歌姬）",
-                14.5f, cRed, true);
+                14.5f, 0xFFE02B20, true);
         keyLine.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams kLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -774,7 +813,7 @@ public final class MainActivity extends Activity {
         card.addView(keyLine, kLp);
 
         TextView tip = tv("与作者凌春序（lingchunxu）无关。继续即视为已阅读并完全接受上述条款。",
-                12, cText2, false);
+                12, 0xB33A4552, false);
         tip.setGravity(Gravity.CENTER_HORIZONTAL);
         card.addView(tip);
         card.addView(space(20));
@@ -804,8 +843,12 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.round(dp(46))));
 
         d.setContentView(card);
-        d.show();
         Window dw = d.getWindow();
+        if (dw != null) {
+            dw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            dw.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        }
+        d.show();
         if (dw != null) {
             dw.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             int sw = getResources().getDisplayMetrics().widthPixels;
@@ -1392,7 +1435,7 @@ public final class MainActivity extends Activity {
         synchronized (logBuffer) { logBuffer.setLength(0); }
         logUserScrolled = false;
         showPage(1);
-        appendLog("【公开部分源码预览】完整版启动时会自动清理临时目录残留并执行提速提权引擎；核心提权代码、偏移配置与签名授权不在公开源码中，本预览不执行内核写入。");
+        appendLog("【公开部分源码预览】完整版含两种可选提权方案（设置页选择）、启动自动清理临时目录残留及签名授权；核心引擎与偏移配置不在公开源码中，本预览不执行内核写入。");
         running.set(false);
         runButton.setText("一键歌姬");
         refreshRunButtonVisual();
@@ -1478,7 +1521,9 @@ public final class MainActivity extends Activity {
                 || line.contains("SPRAY_INCOMPLETE") || line.contains("ORACLE_GIVEUP")
                 || line.contains("FLIP_NO_HIT") || line.contains("CAP_EFF0_NO_HIT")
                 || line.contains("CRED_LEAK_FAIL") || line.contains("PARKED_FAIL")
-                || line.contains("ABORT_DIRTY_STATE")) {
+                || line.contains("ABORT_DIRTY_STATE") || line.contains("KERNEL_MISMATCH")
+                || line.contains("AUTH_FAIL") || line.contains("B_REG_FAIL")
+                || line.contains("WRITE_CRED_FAIL") || line.contains("CRED_IDS_FAIL")) {
             exploitFinished = true;
             finished = true;
             mainHandler.post(new Runnable() {
@@ -1569,7 +1614,9 @@ public final class MainActivity extends Activity {
                 }
                 if (log.contains("KSU_MISSING") || log.contains("LEAK_FAIL")
                         || log.contains("PERF_FAIL") || log.contains("ABORT_")
-                        || log.contains("SPRAY_INCOMPLETE")) {
+                        || log.contains("SPRAY_INCOMPLETE") || log.contains("KERNEL_MISMATCH")
+                        || log.contains("AUTH_FAIL") || log.contains("B_REG_FAIL")
+                        || log.contains("WRITE_CRED_FAIL")) {
                     mainHandler.post(new Runnable() {
                         @Override
                         public void run() {
