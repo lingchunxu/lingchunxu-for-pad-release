@@ -1260,8 +1260,7 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
-    /* 公开部分源码预览：签名证书指纹与 LCX_TOKEN 盐值/握手密钥属于私有防篡改机制，已在此省略。
-     * 公开预览代码仅展示四栏侧边栏、壁纸透明 UI、日志页与免责声明弹窗等界面逻辑，不包含提权核心与任何偏移量。 */
+    /* 公开部分源码预览：签名证书指纹与令牌盐值/握手密钥属于私有防篡改机制，已省略。 */
     private String lcxAuthEnv() {
         return null;
     }
@@ -1384,8 +1383,7 @@ public final class MainActivity extends Activity {
         synchronized (logBuffer) { logBuffer.setLength(0); }
         logUserScrolled = false;
         showPage(1);
-        appendLog("【公开部分源码预览】本仓库仅开放 UI 与交互流程源码；提权核心引擎、内核偏移/符号配置与签名授权均未包含，因此不会执行内核写入。");
-        appendLog("完整版请使用公开发布页提供的官方签名安装包。");
+        appendLog("【公开部分源码预览】完整版在提权开始时会自动清理临时目录残留文件（跳过 Shizuku/ADB），并对提权引擎做持久 kprobe 复用与任务定位提速；提权核心引擎、偏移配置与签名授权未包含在公开源码中，本预览不执行内核写入。");
         running.set(false);
         runButton.setText("一键歌姬");
         refreshRunButtonVisual();
