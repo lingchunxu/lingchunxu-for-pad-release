@@ -72,6 +72,10 @@ public final class MainActivity extends Activity {
     private boolean autoProfileMode = true;
     private int exploitScheme = 1;
     private TextView infoSchemeValue;
+    private long exploitStartMs;
+    private boolean elapsedRecorded;
+    private String lastElapsedText = "—";
+    private TextView infoTimeValue;
     private String selectedMgrPkg = "com.sukisu.nova";
     private String selectedMgrName = "SukiSU Nova";
     private boolean logAutoScrollEnabled = true;
@@ -439,6 +443,7 @@ public final class MainActivity extends Activity {
                 fit ? "已适配当前内核" : "未适配当前内核（禁止运行）", fit ? cGreen : cRed);
         kernelFitValue.setTypeface(Typeface.DEFAULT_BOLD);
         infoSchemeValue = addHomeRow(hero, "提权方案", exploitScheme == 2 ? "方案二（CVE-2026-97935）" : "方案一（CVE-2026-143466）", cText);
+        infoTimeValue = addHomeRow(hero, "提权用时", lastElapsedText, cText);
 
         hero.addView(space(10));
         LinearLayout chips = new LinearLayout(this);
@@ -1482,6 +1487,11 @@ public final class MainActivity extends Activity {
         /* 点击「一键歌姬」开始运行后自动跳转到第二栏「日志」页 */
         showPage(1);
         final int scheme = exploitScheme;
+        final String schemeMgr = selectedMgrPkg;
+        exploitStartMs = System.currentTimeMillis();
+        elapsedRecorded = false;
+        lastElapsedText = "计时中…";
+        if (infoTimeValue != null) infoTimeValue.setText(lastElapsedText);
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1517,6 +1527,12 @@ public final class MainActivity extends Activity {
                         }
                     }
                     if (err != null) throw new IOException(err);
+                    String mgrApk = "";
+                    try {
+                        mgrApk = shizukuExec("pm path " + schemeMgr
+                                + " 2>/dev/null | head -1 | cut -d: -f2").trim();
+                    } catch (Throwable ignored) {}
+                    String mgrApkEnv = " LCX_MGR_APK=\"" + mgrApk.replace("\"", "") + "\"";
                     if (scheme == 2) {
                         shizukuExec("chmod 755 " + REMOTE_C97935 + " " + REMOTE_KSUD
                                 + "; chmod 644 " + REMOTE_C97935_PROF + " " + REMOTE_KSYMS);
@@ -1531,8 +1547,9 @@ public final class MainActivity extends Activity {
                     String cmd;
                     if (scheme == 2) {
                         cmd = "cd " + REMOTE_DIR + " && " + authEnv
-                                + " LCX_MANAGER_PKG=" + selectedMgrPkg
-                                + " UAR_MANAGER=" + selectedMgrPkg
+                                + mgrApkEnv
+                                + " LCX_MANAGER_PKG=" + schemeMgr
+                                + " UAR_MANAGER=" + schemeMgr
                                 + " UAR_KSUD=" + REMOTE_KSUD
                                 + " UAR_KSYMS=" + REMOTE_KSYMS
                                 + " ./cve97935 " + REMOTE_C97935_PROF
@@ -1540,7 +1557,8 @@ public final class MainActivity extends Activity {
                     } else {
                         String profArg = autoProfileMode ? "" : (" --profile " + REMOTE_PROFILE);
                         cmd = "cd " + REMOTE_DIR + " && " + authEnv
-                                + " LCX_MANAGER_PKG=" + selectedMgrPkg
+                                + mgrApkEnv
+                                + " LCX_MANAGER_PKG=" + schemeMgr
                                 + " CVE143466_KSYMS=" + REMOTE_KSYMS
                                 + " UAR_KSUD=" + REMOTE_KSUD
                                 + " ./cve143466" + profArg
@@ -1637,6 +1655,15 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
+    private void recordElapsedOnce() {
+        if (elapsedRecorded) return;
+        elapsedRecorded = true;
+        double sec = (System.currentTimeMillis() - exploitStartMs) / 1000.0;
+        lastElapsedText = String.format(java.util.Locale.US, "%.2f 秒", sec);
+        if (infoTimeValue != null) infoTimeValue.setText(lastElapsedText);
+        appendLog("[计时] 本次提权端到端总用时（从点击到模块加载） " + lastElapsedText);
+    }
+
     private void handleLogLine(final String line) {
         if (line == null) return;
         if (line.contains("KSU_LOADED")) {
@@ -1645,7 +1672,8 @@ public final class MainActivity extends Activity {
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
-                    setStatus("已 Root · KernelSU 已加载", cGreen);
+                    recordElapsedOnce();
+                    setStatus("已 Root · KernelSU 已加载（用时 " + lastElapsedText + "）", cGreen);
                     runButton.setText("已 Root");
                 }
             });
@@ -1738,7 +1766,8 @@ public final class MainActivity extends Activity {
                     mainHandler.post(new Runnable() {
                         @Override
                         public void run() {
-                            setStatus("已 Root · KernelSU 已加载", cGreen);
+                            recordElapsedOnce();
+                            setStatus("已 Root · KernelSU 已加载（用时 " + lastElapsedText + "）", cGreen);
                             runButton.setText("已 Root");
                             finished = true;
                         }
