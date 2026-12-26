@@ -894,6 +894,15 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String appVersionLabel() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return "v" + pi.versionName;
+        } catch (Throwable t) {
+            return "v1.0.1";
+        }
+    }
+
     private LinearLayout buildSideBar() {
         LinearLayout sb = new LinearLayout(this);
         sb.setOrientation(LinearLayout.VERTICAL);
@@ -939,7 +948,7 @@ public final class MainActivity extends Activity {
         TextView ver = tv("凌春序  ·  lingchunxu", 10.5f, cText2, true);
         ver.setPadding(Math.round(dp(14)), 0, Math.round(dp(8)), 0);
         sb.addView(ver);
-        TextView ver2 = tv("v1.0", 10.5f, cText2, false);
+        TextView ver2 = tv(appVersionLabel(), 10.5f, cText2, false);
         ver2.setPadding(Math.round(dp(14)), Math.round(dp(3)), Math.round(dp(8)), 0);
         sb.addView(ver2);
         return sb;
@@ -1383,7 +1392,7 @@ public final class MainActivity extends Activity {
         synchronized (logBuffer) { logBuffer.setLength(0); }
         logUserScrolled = false;
         showPage(1);
-        appendLog("【公开部分源码预览】完整版在提权开始时会自动清理临时目录残留文件（跳过 Shizuku/ADB），并对提权引擎做持久 kprobe 复用与任务定位提速；提权核心引擎、偏移配置与签名授权未包含在公开源码中，本预览不执行内核写入。");
+        appendLog("【公开部分源码预览】完整版启动时会自动清理临时目录残留并执行提速提权引擎；核心提权代码、偏移配置与签名授权不在公开源码中，本预览不执行内核写入。");
         running.set(false);
         runButton.setText("一键歌姬");
         refreshRunButtonVisual();
