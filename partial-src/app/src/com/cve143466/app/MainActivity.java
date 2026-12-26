@@ -776,6 +776,11 @@ public final class MainActivity extends Activity {
     }
 
     private void showDisclaimerDialog() {
+        try {
+            if (getSharedPreferences("lcx_prefs", 0).getBoolean("disclaimer_accepted", false)) {
+                return;
+            }
+        } catch (Throwable ignored) {}
         disclaimerReady = false;
         disclaimerUnlockAt = 0L;
         final android.app.Dialog d = new android.app.Dialog(this,
@@ -837,6 +842,10 @@ public final class MainActivity extends Activity {
                 if (android.os.SystemClock.elapsedRealtime() - disclaimerUnlockAt < 350L) return;
                 disclaimerReady = false;
                 disclaimerUnlockAt = 0L;
+                try {
+                    getSharedPreferences("lcx_prefs", 0).edit()
+                            .putBoolean("disclaimer_accepted", true).apply();
+                } catch (Throwable ignored) {}
                 if (disclaimerDialog != null) disclaimerDialog.dismiss();
                 disclaimerDialog = null;
             }
