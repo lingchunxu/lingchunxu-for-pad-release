@@ -39,9 +39,11 @@ public final class MainActivity extends Activity {
     private static final int REQ_SHIZUKU = 0x143466;
     private static final String REMOTE_DIR = "/data/local/tmp/5pro";
     private static final String REMOTE_EXPLOIT = REMOTE_DIR + "/cve143466";
+    private static final String REMOTE_PROFILE = REMOTE_DIR + "/profile.json";
     private static final String REMOTE_KSUD = REMOTE_DIR + "/ksud";
     private static final String REMOTE_C97935 = REMOTE_DIR + "/cve97935";
     private static final String REMOTE_C97935_PROF = REMOTE_DIR + "/dpd2429.profile";
+    private static final String REMOTE_KSYMS = REMOTE_DIR + "/ksyms.txt";
     private static final String REMOTE_LOG = REMOTE_DIR + "/install.log";
 
     private boolean dark;
@@ -598,7 +600,7 @@ public final class MainActivity extends Activity {
                 });
         addDivider(kcard);
         addChoiceRow(kcard, "6.6.127-android15-8-g817ec2b044e8-abogki585406832-4k",
-                "指定已适配内核参数配置（DPD2429 本机已验证）", !autoProfileMode,
+                "指定 profile.json 内核参数（DPD2429 本机已实测跑通）", !autoProfileMode,
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         autoProfileMode = false;
@@ -1312,9 +1314,42 @@ public final class MainActivity extends Activity {
         }).start();
     }
 
-    /* 公开部分源码预览：签名证书指纹与令牌盐值/握手密钥属于私有防篡改机制，已省略。 */
+    private static final String LCX_CERT_HEX =
+            "6ef9faecf39900eb12e458a61bbb034336bb7b2203e46b30aba051e998b0ecaa";
+
+    private String lcxSelfCertHex() {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(
+                    getPackageName(), android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+            android.content.pm.SigningInfo si = pi.signingInfo;
+            android.content.pm.Signature[] sigs = (si != null)
+                    ? si.getApkContentsSigners() : pi.signatures;
+            if (sigs == null || sigs.length == 0) return "";
+            byte[] dig = java.security.MessageDigest.getInstance("SHA-256").digest(sigs[0].toByteArray());
+            StringBuilder sb = new StringBuilder();
+            for (byte b : dig) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String lcxSha256Hex(String s) {
+        try {
+            byte[] dig = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(s.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : dig) sb.append(String.format("%02x", b & 0xff));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     private String lcxAuthEnv() {
-        return null;
+        String cert = lcxSelfCertHex();
+        if (!LCX_CERT_HEX.equals(cert)) return null;
+        return "LCX_TOKEN=" + lcxSha256Hex(cert + "|lingchunxu-g817ec2b044e8");
     }
 
     private void exportLog() {
@@ -1427,18 +1462,107 @@ public final class MainActivity extends Activity {
         }
         if (!running.compareAndSet(false, true)) return;
         finished = false;
-        exploitFinished = false;
         runButton.setEnabled(true);
-        runButton.setAlpha(0.8f);
+        runButton.setAlpha(0.6f);
         runButton.setText("运行中…");
-        setStatus("界面预览（公开部分源码不含提权引擎）", cAccent);
+        setStatus("准备中…", cAccent);
         synchronized (logBuffer) { logBuffer.setLength(0); }
+        if (logText != null) logText.setText("");
         logUserScrolled = false;
+        exploitFinished = false;
+        /* 点击「一键歌姬」开始运行后自动跳转到第二栏「日志」页 */
         showPage(1);
-        appendLog("【公开部分源码预览】完整版含两种可选提权方案（设置页选择）、启动自动清理临时目录残留及签名授权；核心引擎与偏移配置不在公开源码中，本预览不执行内核写入。");
-        running.set(false);
-        runButton.setText("一键歌姬");
-        refreshRunButtonVisual();
+        final int scheme = exploitScheme;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    try {
+                        shizukuExec("for f in /data/local/tmp/* /data/local/tmp/.[!.]*; do "
+                                + "[ -e \"$f\" ] || [ -L \"$f\" ] || continue; "
+                                + "b=$(basename \"$f\"); "
+                                + "case \"$b\" in shizuku*|moe.shizuku*|stellar*|.shizuku*|adb*|.adb*) continue ;; esac; "
+                                + "rm -rf \"$f\" 2>/dev/null || true; done");
+                        appendLog("已自动清理 /data/local/tmp 下非 Shizuku/ADB 的残留提权工具文件（防冲突花屏/重启）");
+                    } catch (Throwable ce) {
+                        appendLog("提示：/data/local/tmp 预清理部分跳过，继续提权");
+                    }
+                    shizukuExec("mkdir -p " + REMOTE_DIR + " 2>/dev/null; chmod 777 " + REMOTE_DIR + " 2>/dev/null");
+                    String err = null;
+                    String[][] pushes = scheme == 2 ? new String[][]{
+                            {"cve97935", REMOTE_C97935},
+                            {"dpd2429.profile", REMOTE_C97935_PROF},
+                            {"ksyms.txt", REMOTE_KSYMS},
+                            {"ksud", REMOTE_KSUD}
+                    } : new String[][]{
+                            {"cve143466", REMOTE_EXPLOIT},
+                            {"profile.json", REMOTE_PROFILE},
+                            {"ksyms.txt", REMOTE_KSYMS},
+                            {"ksud", REMOTE_KSUD}
+                    };
+                    for (int i = 0; i < pushes.length && err == null; i++) {
+                        try {
+                            pushAsset(pushes[i][0], pushes[i][1]);
+                        } catch (Throwable pe) {
+                            err = "推送 " + pushes[i][0] + " 失败: " + pe;
+                        }
+                    }
+                    if (err != null) throw new IOException(err);
+                    if (scheme == 2) {
+                        shizukuExec("chmod 755 " + REMOTE_C97935 + " " + REMOTE_KSUD
+                                + "; chmod 644 " + REMOTE_C97935_PROF + " " + REMOTE_KSYMS);
+                    } else {
+                        shizukuExec("chmod 755 " + REMOTE_EXPLOIT + " " + REMOTE_KSUD
+                                + "; chmod 644 " + REMOTE_PROFILE + " " + REMOTE_KSYMS);
+                    }
+                    final String authEnv = lcxAuthEnv();
+                    if (authEnv == null) {
+                        throw new IOException("非凌春序原版签名（AUTH_FAIL），拒绝运行");
+                    }
+                    String cmd;
+                    if (scheme == 2) {
+                        cmd = "cd " + REMOTE_DIR + " && " + authEnv
+                                + " LCX_MANAGER_PKG=" + selectedMgrPkg
+                                + " UAR_MANAGER=" + selectedMgrPkg
+                                + " UAR_KSUD=" + REMOTE_KSUD
+                                + " UAR_KSYMS=" + REMOTE_KSYMS
+                                + " ./cve97935 " + REMOTE_C97935_PROF
+                                + " > " + REMOTE_LOG + " 2>&1";
+                    } else {
+                        String profArg = autoProfileMode ? "" : (" --profile " + REMOTE_PROFILE);
+                        cmd = "cd " + REMOTE_DIR + " && " + authEnv
+                                + " LCX_MANAGER_PKG=" + selectedMgrPkg
+                                + " CVE143466_KSYMS=" + REMOTE_KSYMS
+                                + " UAR_KSUD=" + REMOTE_KSUD
+                                + " ./cve143466" + profArg
+                                + " 480 8000 > " + REMOTE_LOG + " 2>&1";
+                    }
+                    shizukuProcess(new String[]{"/system/bin/sh", "-c", cmd}, null,
+                            "/data/local/tmp");
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            setStatus("内核提权中…", cAccent);
+                        }
+                    });
+                    startTailAndWatchdog();
+                } catch (Throwable e) {
+                    final String msg = String.valueOf(e);
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            setStatus("启动失败", cRed);
+                            appendLog("启动失败: " + msg);
+                            runButton.setEnabled(true);
+                            runButton.setAlpha(1f);
+                            runButton.setText("一键歌姬");
+                            running.set(false);
+                        }
+                    });
+                }
+            }
+        });
+        t.start();
     }
 
     private void startTailAndWatchdog() {
